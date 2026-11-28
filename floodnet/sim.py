@@ -234,16 +234,26 @@ class Lab:
             return sorted(k for k in keys if da.get(k) != db.get(k))
 
         dp, dc = diff(ref, per), diff(ref, ctl)
-        mr, mp = ref.world.metrics(t), per.world.metrics(t)
-        first = None
+        mr, mp, mc = ref.world.metrics(t), per.world.metrics(t), ctl.world.metrics(t)
+        first, order = None, []
         for tick, gid, boat, _ in per.world.assign_log:
-            if gid in dp:
-                first = (tick, gid, boat)
-                break
+            if gid in dp and gid not in order:
+                order.append(gid)
+                if first is None:
+                    first = (tick, gid, boat)
+        # a few concrete differences, earliest first: who rescued them and where they went, in each world
+        da, db = ref.decisions(), per.decisions()
+        path = lambda d, gid: dict(boats=[x for x in d.get(gid, []) if not x.startswith("@")],
+                                   shelter=next((x[1:] for x in reversed(d.get(gid, [])) if x.startswith("@")), None))
+        examples = [dict(group=gid, people=per.world.groups[gid].people, a=path(da, gid), b=path(db, gid))
+                    for gid in (order + [g for g in dp if g not in order])[:3]]
+        keep = ("sheltered", "stranded", "unseen", "risk_hours", "mean_wait_h")
         row = dict(tick=t, groups_changed=len(dp), control_changed=len(dc), changed=dp,
                    sheltered_gap=mp["sheltered"] - mr["sheltered"], risk_gap=round(mp["risk_hours"] - mr["risk_hours"], 1),
-                   first=first)
-        self.div_hist.append({k: v for k, v in row.items() if k != "changed"})
+                   first=first, examples=examples,
+                   worlds={"reference": {k: mr[k] for k in keep}, "perturbed": {k: mp[k] for k in keep},
+                           "control": {k: mc[k] for k in keep}})
+        self.div_hist.append({k: v for k, v in row.items() if k not in ("changed", "examples", "worlds")})
         return row
 
     # ------------------------------------------------------------ pause

@@ -69,6 +69,15 @@ main { display: grid; grid-template-columns: 400px minmax(0, 1fr); gap: 14px; pa
 .proof .k { font-size: 12px; font-weight: 700; color: var(--ink2); text-transform: uppercase; letter-spacing: .05em; margin-bottom: 2px; }
 .proof .big { font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.2; }
 .proof .line { font-size: 14px; color: var(--ink); margin-top: 4px; }
+.proof .note { font-size: 12.5px; color: var(--ink2); margin-top: 2px; }
+.proof canvas.chart { display: block; width: 100%; height: 120px; margin: 8px 0 4px; }
+.proof table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 6px; font-variant-numeric: tabular-nums; }
+.proof th, .proof td { padding: 3px 4px; text-align: right; border-bottom: 1px solid var(--line); }
+.proof th:first-child, .proof td:first-child { text-align: left; color: var(--ink2); font-weight: 400; }
+.proof th { font-size: 12px; font-weight: 700; }
+.proof .ex { font-size: 13px; margin-top: 3px; }
+.proof .verdict { margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: var(--card); border-left: 4px solid var(--safe); font-size: 14px; }
+.proof .verdict.bad { border-left-color: var(--red); }
 .right { display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 10px; min-height: 0; }
 .maps { display: grid; gap: 10px; min-height: 0; }
 .maps.two { grid-template-columns: 1fr 1fr; }
@@ -147,11 +156,13 @@ function setTheme(t, save) {
   readC();                                   // the map is redrawn every frame with the new colours
 }
 setTheme(root.dataset.theme, false);
-$("themeBtn").onclick = () => setTheme(root.dataset.theme === "dark" ? "light" : "dark", true);
+$("themeBtn").onclick = () => { setTheme(root.dataset.theme === "dark" ? "light" : "dark", true); renderProof(); };
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", e => {
   if (!localStorage.getItem("floodnet-theme")) setTheme(e.matches ? "dark" : "light", false);
 });
 const DRONE_COL = () => [C.blue, C.orange, C.teal, C.yellow, C.pink, C.violet];
+// boats get their own colours in the butterfly view, so a rescued household shows who saved it
+const boatCol = name => [C.violet, C.teal, C.orange, C.blue, C.pink, C.yellow, C.green][(parseInt(name.split("_")[1]) - 1) % 7];
 const PERF = { "cfp": "blue", "propose": "orange", "accept-proposal": "green", "reject-proposal": "red", "refuse": "pink", "inform": "ink2", "request": "violet", "agree": "teal", "failure": "red" };
 const PERF_WORD = { "cfp": "CFP", "propose": "PROPOSE", "accept-proposal": "ACCEPT", "reject-proposal": "REJECT", "refuse": "REFUSE", "inform": "INFORM", "request": "REQUEST", "agree": "AGREE", "failure": "FAILURE" };
 
@@ -181,7 +192,7 @@ const STEPS = [
    code: "In the code: there is no territory or allocation logic anywhere. Drones: utility minus a penalty near peers' announced targets (DroneAgent.choose); shelters: crowding price.",
    tint: true },
  { id: "bfly", title: "Butterfly effect", sub: "a tiny change, a different story",
-   say: "Same flood, run three times at once: world A, an identical hidden control, and world B, where drone 2 takes off just 20 minutes late. The control never differs, so every difference comes from the nudge. Watch the two rescue curves split apart: one small delay changes which households are found first, which boat wins each job and who is safe by each hour. Red rings mark households rescued by a different boat or taken to a different shelter.",
+   say: "Same flood, run three times at once: World A (no change), a hidden control that is an exact copy of A, and World B where drone 2 takes off just 20 minutes late. The first chart shows how many people are safe in each world, hour by hour: the two curves split as the delay changes which households are found first and which boat wins each job. Each rescued household is coloured by the boat that saved it: compare the two maps. A red ring means that household was saved by a different boat or taken to a different shelter. The second chart shows those differences growing from zero, while the control stays at zero.",
    code: "In the code: three worlds on one clock, fixed time slots, seeded randomness, sorted decisions (sim.py); a change in one near-tie bid spreads through later tenders.",
    acts: [["▶ Run the butterfly experiment", "butterfly", "go"], ["Back to the live flood", "explore"]] },
 ];
@@ -210,7 +221,7 @@ async function act(a) {
 
 // ================================================================ run control
 let META = null, STATIC = null, LAST = null, PREV = null, lastTs = 0, PAUSED = false;
-let EVENTS = [], FLASH = [], TALK = [], RECENT = [], BF = [], ENDED = false;
+let EVENTS = [], FLASH = [], TALK = [], RECENT = [], DIVH = [], BF = [], ENDED = false;
 let STARTING = false;
 async function start(mode) {
   if (STARTING) return;            // ignore double clicks while the agents are starting
@@ -239,8 +250,7 @@ es.onmessage = e => {
 };
 
 function onMeta(m) {
-  META = m; STATIC = m.static; LAST = PREV = null; EVENTS = []; TALK = []; FLASH = []; RECENT = []; STARTING = false;
-  BF = []; ENDED = false;
+  META = m; STATIC = m.static; LAST = PREV = null; EVENTS = []; TALK = []; FLASH = []; RECENT = []; DIVH = []; BF = []; ENDED = false; STARTING = false;
   $("startBtn").disabled = false; $("startBtn").textContent = "↻ Restart"; $("pauseBtn").disabled = false;
   const labels = m.mode === "butterfly" ? ["reference", "perturbed"] : ["explore"];
   $("maps").className = "maps" + (labels.length > 1 ? " two" : "");
@@ -250,15 +260,19 @@ function onMeta(m) {
   requestAnimationFrame(resize);
 }
 function legend() {
-  return `<span><i style="background:var(--wait)"></i>people waiting (number = how many)</span><span><i style="border:2px dashed var(--faint)"></i>not found yet</span>` +
-         `<span>▭ boat · ● drone · ⌂ shelter</span>` + (ACTIVE === "bfly" ? `<span><i style="border:2.5px solid var(--red)"></i>rescued differently from world A</span>` : "");
+  const base = `<span><i style="background:var(--wait)"></i>people waiting (number = how many)</span><span><i style="border:2px dashed var(--faint)"></i>not found yet</span>`;
+  if (META && META.mode === "butterfly") {
+    const vars = ["--violet", "--teal", "--orange", "--blue", "--pink", "--yellow", "--green"];
+    const boats = Array.from({ length: META.params.boats }, (_, i) => `<span><i style="background:var(${vars[i % 7]});border-radius:3px"></i>rescued by Boat ${i + 1}</span>`).join("");
+    return base + boats + `<span><i style="border:2.5px solid var(--red)"></i>rescued differently from World A</span>`;
+  }
+  return base + `<span>▭ boat · ● drone · ⌂ shelter</span>`;
 }
 function onTick(m) {
   PREV = LAST; LAST = m; lastTs = performance.now();
-  if (m.worlds.reference && m.worlds.perturbed) {
-    const a = m.worlds.reference.metrics, b = m.worlds.perturbed.metrics;
-    BF.push({ t: m.tick, a: a.sheltered, b: b.sheltered, ra: a.risk_hours, rb: b.risk_hours });
-  }
+  if (m.divergence) DIVH.push({ t: m.tick, n: m.divergence.groups_changed, c: m.divergence.control_changed });
+  if (m.worlds.reference && m.worlds.perturbed)
+    BF.push({ t: m.tick, a: m.worlds.reference.metrics.sheltered, b: m.worlds.perturbed.metrics.sheltered });
   const main = m.worlds.explore || m.worlds.perturbed;
   const mm = main.metrics;
   $("nWait").textContent = mm.stranded - mm.unseen; $("nSafe").textContent = mm.sheltered; $("nUnfound").textContent = mm.unseen;
@@ -364,30 +378,62 @@ function renderProof() {
              `<div class="line"><b>Shelters full:</b> ${main.shelters.map((s, i) => `${nice(s.name)} ${occ[i]}%`).join(" · ")}` +
              (open.some(o => o > 0) ? ` <span style="color:var(--ink2)">(open shelters within ${spread} points of each other)</span>` : "") + `</div>` +
              `<div class="line" style="color:var(--ink2)">Nobody assigned these numbers.</div>`; break; }
-    case "bfly": {
-      const d = LAST.divergence;
-      if (!d || !BF.length) { html = `<div class="line">Press “Run the butterfly experiment”.</div>`; break; }
-      const now = BF[BF.length - 1], gap = now.b - now.a, total = main.groups.reduce((s, g) => s + g[3], 0);
-      const peak = BF.reduce((p, r) => Math.abs(r.b - r.a) > Math.abs(p.b - p.a) ? r : p, BF[0]), pg = peak.b - peak.a;
-      const hr = t => ((t + 1) * STATIC.tick_minutes / 60).toFixed(1);
-      const sgn = v => v > 0 ? "+" + v : v < 0 ? "−" + -v : "±0";
-      const tone = v => v > 0 ? C.safe : v < 0 ? C.red : C.ink2;
-      const risk = Math.round(now.rb - now.ra);
-      html = `<div class="line" style="margin:0">People safe now</div>` +
-             `<div class="big">A ${now.a} · B ${now.b} <span style="color:${tone(gap)}">(${sgn(gap)})</span></div>` +
-             rescueChart(total) +
-             `<div class="line">${pg ? `Biggest gap: hour ${hr(peak.t)}, world B had <b style="color:${tone(pg)}">${Math.abs(pg)} ${pg > 0 ? "more" : "fewer"}</b> people safe (${peak.b} vs ${peak.a})` : "No gap in people rescued yet"}</div>` +
-             `<div class="line">Person-hours at risk: A ${Math.round(now.ra)} · B ${Math.round(now.rb)} <b style="color:${tone(-risk)}">(${sgn(risk)})</b></div>` +
-             (ENDED ? `<div class="line"><b>Final: world A rescued ${now.a} of ${total}, world B ${now.b} of ${total}.</b></div>` : "") +
-             `<div class="line">${d.groups_changed} of ${main.groups.length} households rescued differently` +
-             (d.first ? `, first at hour ${hr(d.first[0])} (${d.first[1]})` : "") +
-             ` · control world: <b style="color:${d.control_changed ? C.red : C.safe}">${d.control_changed} ${d.control_changed ? "✗" : "✓"}</b></div>`;
-      break; }
+    case "bfly": html = butterflyProof(main); break;
   }
   el.innerHTML = html;
+  if (ACTIVE === "bfly") drawDivChart();
 }
 
-// people safe over time, world A vs world B (butterfly step)
+// ---------------------------------------------------------------- butterfly result card
+const NUDGE = { drone_late: "A 20-minute delay to one drone", boat_slow: "Making one boat 2% slower",
+                rain: "1% more rain", group_shift: "Moving one household one cell" };
+const hourOf = t => ((t + 1) * STATIC.tick_minutes / 60).toFixed(1);
+const who = p => p.boats.length ? p.boats.map(nice).join(" then ") + (p.shelter ? " → " + nice(p.shelter) : " (on the way)") : "not rescued yet";
+function butterflyProof(main) {
+  const d = LAST.divergence;
+  if (!d) return `<div class="line">Press “Run the butterfly experiment”.</div>`;
+  const n = main.groups.length, w = d.worlds, A = w.reference, B = w.perturbed, K = w.control;
+  const ok = d.control_changed === 0;
+  const row = (label, f, dec) => `<tr><td>${label}</td>${[A, B, K].map(x => `<td>${dec ? (+f(x)).toFixed(dec) : Math.round(f(x)).toLocaleString()}</td>`).join("")}</tr>`;
+  let html =
+    `<div class="big">${d.groups_changed} of ${n} households rescued differently</div>` +
+    `<div class="note">a different boat picked them up, or they were taken to a different shelter</div>` +
+    rescueSection(n) +
+    `<div class="line" style="margin-top:8px"><b>Households rescued differently, over time</b></div>` +
+    `<canvas class="chart" id="divChart"></canvas>` +
+    `<table><tr><th></th><th>World A<br>no change</th><th>World B<br>nudged</th><th>Control<br>copy of A</th></tr>` +
+    row("People safe", x => x.sheltered) + row("Still waiting", x => x.stranded) +
+    row("Person-hours at risk", x => x.risk_hours) + row("Average wait (h)", x => x.mean_wait_h, 1) + `</table>`;
+  if (d.examples && d.examples.length)
+    html += `<div class="line" style="margin-top:8px"><b>For example</b></div>` + d.examples.map(e =>
+      `<div class="ex"><b>${e.group}</b> (${e.people} people): A: ${who(e.a)} · <span style="color:var(--red)">B: ${who(e.b)}</span></div>`).join("");
+  const end = ENDED || A.stranded + A.unseen + B.stranded + B.unseen === 0 && d.tick > 40;
+  if (!ok) {
+    html += `<div class="verdict bad">The control world differs from World A (${d.control_changed}), so this run was disturbed by timing (a busy computer). Close other programs and run it again.</div>`;
+  } else if (end) {
+    const gap = Math.round(B.risk_hours - A.risk_hours), pct = A.risk_hours ? Math.round(100 * Math.abs(gap) / A.risk_hours) : 0;
+    html += d.groups_changed === 0
+      ? `<div class="verdict">The nudge was <b>absorbed</b>: every household was rescued exactly as in World A.</div>`
+      : `<div class="verdict"><b>Sensitive in detail:</b> ${NUDGE[META.perturb] || META.perturb_text} changed the rescue of ${d.groups_changed} of ${n} households` +
+        (d.first ? `, starting with ${d.first[1]} at hour ${hourOf(d.first[0])}` : "") + `.<br>` +
+        `<b>Robust in outcome:</b> ${B.sheltered === A.sheltered ? `${A.sheltered} people are safe in both worlds` : `${A.sheltered} safe in A, ${B.sheltered} in B`}; ` +
+        `people spent ${Math.abs(gap).toLocaleString()} person-hours (${pct}%) ${gap > 0 ? "more" : "fewer"} at risk in World B.<br>` +
+        `<b>Caused by the nudge:</b> the control world, an exact copy of A, never differed (0 ✓).</div>`;
+  } else {
+    html += `<div class="line">Control world differences: <b style="color:${C.safe}">0 ✓</b>` +
+            (d.first ? ` · first change at hour ${hourOf(d.first[0])} (${d.first[1]})` : " · no change yet") + `</div>`;
+  }
+  return html;
+}
+// how many people are safe in each world, hour by hour: the effect of the nudge on the rescue itself
+function rescueSection() {
+  if (!BF.length) return "";
+  const total = LAST.worlds.perturbed.groups.reduce((s, g) => s + g[3], 0);
+  const peak = BF.reduce((p, r) => Math.abs(r.b - r.a) > Math.abs(p.b - p.a) ? r : p, BF[0]), pg = peak.b - peak.a;
+  const tone = v => v > 0 ? C.safe : v < 0 ? C.red : C.ink2;
+  return `<div class="line" style="margin-top:8px"><b>People safe over time</b></div>` + rescueChart(total) +
+    `<div class="line">${pg ? `Biggest gap: hour ${hourOf(peak.t)}, World B had <b style="color:${tone(pg)}">${Math.abs(pg)} ${pg > 0 ? "more" : "fewer"}</b> people safe (${peak.b} vs ${peak.a})` : "No gap in people rescued yet"}</div>`;
+}
 function rescueChart(total) {
   const W = 360, H = 118, L = 30, R = 8, T = 6, B = 16, ticks = STATIC.ticks, top = Math.max(1, total);
   const X = t => L + (W - L - R) * (t + 1) / ticks, Y = v => T + (H - T - B) * (1 - v / top);
@@ -397,8 +443,30 @@ function rescueChart(total) {
   for (const v of [0, Math.round(top / 2), top]) g += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" style="stroke:var(--line)"/>` + txt(L - 4, Y(v) + 3, v, "end");
   const hours = ticks * STATIC.tick_minutes / 60;
   for (let h = 0; h <= hours; h += 6) g += txt(L + (W - L - R) * h / hours, H - 3, h + "h", "middle");
-  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;display:block;margin:6px 0 2px">${g}${line("a", "var(--ink2)")}${line("b", "var(--orange)")}</svg>` +
-         `<div class="line" style="font-size:12.5px;color:var(--ink2);margin-top:0"><b style="color:var(--ink2)">━</b> world A, no change &nbsp; <b style="color:var(--orange)">━</b> world B, ${META.perturb_text}</div>`;
+  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;display:block;margin:4px 0 2px">${g}${line("a", "var(--ink2)")}${line("b", "var(--orange)")}</svg>` +
+         `<div class="note"><b>━</b> World A, no change &nbsp; <b style="color:var(--orange)">━</b> World B, ${META.perturb_text}</div>`;
+}
+function drawDivChart() {
+  const cv = $("divChart"); if (!cv || !STATIC) return;
+  const dpr = devicePixelRatio || 1, r = cv.getBoundingClientRect(); cv.width = r.width * dpr; cv.height = r.height * dpr;
+  const ctx = cv.getContext("2d"); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const W = r.width, H = r.height, L = 26, R = 8, T = 8, B = 18, n = LAST.worlds.perturbed.groups.length, ticks = STATIC.ticks;
+  const X = t => L + (W - L - R) * (t + 1) / ticks, Y = v => T + (H - T - B) * (1 - v / n);
+  ctx.font = "11px system-ui"; ctx.fillStyle = C.ink2; ctx.strokeStyle = C.line; ctx.lineWidth = 1;
+  for (const v of [0, Math.round(n / 2), n]) { ctx.beginPath(); ctx.moveTo(L, Y(v)); ctx.lineTo(W - R, Y(v)); ctx.stroke(); ctx.fillText(v, 2, Y(v) + 4); }
+  for (let h = 0; h <= 24; h += 6) ctx.fillText(h + "h", Math.min(W - 22, X(h * 4 - 1) - 6), H - 4);
+  const line = (key, col) => {
+    if (!DIVH.length) return;
+    ctx.strokeStyle = col; ctx.lineWidth = 2.5; ctx.beginPath();
+    DIVH.forEach((d, i) => i ? ctx.lineTo(X(d.t), Y(d[key])) : ctx.moveTo(X(d.t), Y(d[key]))); ctx.stroke();
+  };
+  line("c", C.safe); line("n", C.red);
+  const lastD = DIVH[DIVH.length - 1];
+  if (lastD) {
+    ctx.font = "700 11.5px system-ui";
+    ctx.fillStyle = C.red; ctx.fillText("World B vs A", Math.min(X(lastD.t) + 4, W - 80), Math.max(T + 10, Y(lastD.n) - 4));
+    ctx.fillStyle = C.safe; ctx.fillText("Control vs A", Math.min(X(lastD.t) + 4, W - 80), Y(0) - 4);
+  }
 }
 
 // ================================================================ map
@@ -445,12 +513,19 @@ function draw(label, frac) {
     pill(ctx, X(sh.x + .5), Y(sh.y + .5), `⌂ ${nice(sh.name)} ${full}/${sh.capacity}${closed ? " closed" : ""}`, closed ? C.red : full > sh.capacity ? C.orange : C.safe, "#fff", true);
   }
   // people
+  const bfly = META.mode === "butterfly";
   const changed = new Set(LAST.divergence && label !== "explore" ? LAST.divergence.changed : []);
   const pos = {};
-  for (const [gid, gx, gy, people, inj, st] of s.groups) {
+  for (const [gid, gx, gy, people, inj, st, boat] of s.groups) {
     const cx = X(gx + .5), cy = Y(gy + .5);
     pos[gid] = [cx, cy];
-    if (changed.has(gid)) { ctx.strokeStyle = C.red; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(cx, cy, S * .62, 0, 7); ctx.stroke(); }
+    if (changed.has(gid)) { ctx.strokeStyle = C.red; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(cx, cy, S * .66, 0, 7); ctx.stroke(); }
+    if (bfly && (st === "aboard" || st === "sheltered") && boat) {
+      // rescued: a square in the colour of the boat that saved them (compare the two maps)
+      const h = S * .74; ctx.fillStyle = boatCol(boat); ctx.beginPath(); ctx.roundRect(cx - h / 2, cy - h / 2, h, h, 3); ctx.fill();
+      ctx.fillStyle = "#fff"; ctx.font = `800 ${Math.max(9, S * .4)}px system-ui`; const t = String(people); ctx.fillText(t, cx - ctx.measureText(t).width / 2, cy + S * .14);
+      continue;
+    }
     if (st === "stranded") { ctx.strokeStyle = C.faint; ctx.setLineDash([3, 3]); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(cx, cy, S * .38, 0, 7); ctx.stroke(); ctx.setLineDash([]); continue; }
     if (st !== "found" && st !== "assigned") continue;
     ctx.fillStyle = C.wait; ctx.beginPath(); ctx.arc(cx, cy, S * .42, 0, 7); ctx.fill();
@@ -474,7 +549,8 @@ function draw(label, frac) {
     const x = pb ? lerp(pb.x, b.x, frac) : b.x, y = pb ? lerp(pb.y, b.y, frac) : b.y;
     const cx = X(x + .5), cy = Y(y + .5); agentPos[b.name] = [cx, cy];
     if (b.alive && b.target) { ctx.strokeStyle = C.ink; ctx.globalAlpha = .45; ctx.setLineDash([4, 4]); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(X(b.target[0] + .5), Y(b.target[1] + .5)); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1; }
-    pill(ctx, cx, cy, `${nice(b.name)}${b.volunteer ? " (vol.)" : ""}${b.onboard ? " +" + b.onboard : ""}`, b.alive ? C.ink : C.faint, C.card, true);
+    pill(ctx, cx, cy, `${nice(b.name)}${b.volunteer ? " (vol.)" : ""}${b.onboard ? " +" + b.onboard : ""}`,
+         !b.alive ? C.faint : bfly ? boatCol(b.name) : C.ink, bfly && b.alive ? "#fff" : C.card, true);
     if (!b.alive) cross(ctx, cx, cy, 10);
   }
   for (const sh of s.shelters) agentPos[sh.name] = [X(sh.x + .5), Y(sh.y + .5)];
