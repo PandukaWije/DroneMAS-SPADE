@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FloodNet viva demo</title>
+<link rel="icon" href="data:,">
+<script>
+// theme: the saved choice (shared with /lab), else the system setting; set before first paint
+document.documentElement.dataset.theme = localStorage.getItem("floodnet-theme") ||
+  (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+</script>
+<style>
+:root {
+  color-scheme: light;
+  --bg: #f4f4f1; --card: #fff; --soft: #f0f0ec; --line: #e0e0da;
+  --ink: #161616; --ink2: #5f5f5f; --faint: #a3a3a3;
+  --land: #f7f5ee; --land2: #ece6d6; --water: 37,125,224; --river: #9cc3ec;
+  --blue: #257de0; --orange: #f47230; --teal: #00b894; --yellow: #f2a600; --pink: #ee7fac; --green: #008a17; --violet: #6a4ce2; --red: #d8343a;
+  --safe: #0a8a35; --wait: #d8343a;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #111; --card: #1b1b1b; --soft: #252525; --line: #343434;
+  --ink: #eee; --ink2: #a3a3a3; --faint: #686868;
+  --land: #262521; --land2: #34312a; --water: 51,140,237; --river: #2a5d93;
+  --blue: #338ced; --orange: #e76624; --teal: #00a888; --yellow: #d28e05; --pink: #e24d8b; --green: #0aac23; --violet: #9887ef; --red: #ff6b6b;
+  --safe: #4ccf73; --wait: #ff6b6b;
+}
+.theme { min-width: 44px; padding: 8px 10px; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.app { height: 100vh; display: grid; grid-template-rows: auto auto 1fr; }
+header { display: flex; align-items: center; gap: 14px; padding: 12px 20px; background: var(--card); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+header h1 { margin: 0; font-size: 19px; }
+header h1 span { font-weight: 400; color: var(--ink2); font-size: 15px; margin-left: 8px; }
+.clock { font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; margin-left: auto; }
+.btn { font: inherit; font-weight: 650; border: 1px solid var(--line); background: var(--soft); color: var(--ink); border-radius: 9px; padding: 8px 16px; cursor: pointer; min-height: 40px; }
+.btn:hover:not(:disabled) { border-color: var(--ink2); }
+.btn:disabled { opacity: .4; cursor: default; }
+.btn.go { background: var(--blue); border-color: var(--blue); color: #fff; }
+.btn.warn { color: var(--red); }
+.numbers { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; padding: 12px 20px 0; }
+.num { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; display: flex; align-items: baseline; gap: 12px; }
+.num b { font-size: 30px; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.num span { color: var(--ink2); font-size: 14px; }
+.num.wait b { color: var(--wait); } .num.safe b { color: var(--safe); }
+main { display: grid; grid-template-columns: 400px minmax(0, 1fr); gap: 14px; padding: 12px 20px 16px; min-height: 0; }
+.left { display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow: auto; }
+.steps { display: grid; gap: 5px; }
+.step { display: grid; grid-template-columns: 34px 1fr; gap: 10px; align-items: center; text-align: left; background: var(--card); border: 1px solid var(--line); border-radius: 11px; padding: 6px 12px; cursor: pointer; font: inherit; color: var(--ink); }
+.step i { font-style: normal; width: 30px; height: 30px; border-radius: 50%; background: var(--soft); display: grid; place-items: center; font-weight: 800; }
+.step b { display: block; font-size: 15.5px; }
+.step small { color: var(--ink2); font-size: 13px; display: none; }
+.step.on small { display: block; }
+.step.on { border-color: var(--blue); box-shadow: 0 0 0 2px var(--blue) inset; }
+.step.on i { background: var(--blue); color: #fff; }
+.step.done i { background: var(--safe); color: #fff; }
+.explain { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+.explain h2 { margin: 0 0 6px; font-size: 20px; }
+.explain p { margin: 0 0 10px; }
+.explain .code { font-size: 13px; color: var(--ink2); border-left: 3px solid var(--line); padding-left: 10px; }
+.explain .acts { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+.explain .acts .btn { min-height: 34px; padding: 5px 11px; font-size: 14px; }
+.explain p { font-size: 14.5px; }
+.proof { margin-bottom: 4px; }
+.proof { background: var(--soft); border-radius: 10px; padding: 10px 12px; }
+.proof .k { font-size: 12px; font-weight: 700; color: var(--ink2); text-transform: uppercase; letter-spacing: .05em; margin-bottom: 2px; }
+.proof .big { font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.proof .line { font-size: 14px; color: var(--ink); margin-top: 4px; }
+.right { display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 10px; min-height: 0; }
+.maps { display: grid; gap: 10px; min-height: 0; }
+.maps.two { grid-template-columns: 1fr 1fr; }
+.mapbox { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px; display: flex; flex-direction: column; min-height: 0; }
+.mapbox h3 { margin: 0 0 6px; font-size: 15px; display: flex; justify-content: space-between; gap: 10px; }
+.mapbox h3 span { font-weight: 400; color: var(--ink2); }
+.cw { position: relative; flex: 1; min-height: 0; }
+.cw canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.overlay { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; }
+.overlay div { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 22px 28px; max-width: 520px; box-shadow: 0 6px 24px rgba(0,0,0,.08); }
+.overlay h2 { margin: 0 0 6px; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; color: var(--ink2); margin-top: 6px; }
+.legend i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 5px; vertical-align: -2px; }
+.talk { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; }
+.talk h3 { margin: 0 0 6px; font-size: 14px; color: var(--ink2); font-weight: 700; }
+#talk { height: 196px; overflow: hidden; }   /* fixed: 7 lines, so the map above never changes size */
+.talk div.m { font-size: 14.5px; padding: 3px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chip { display: inline-block; font-size: 11.5px; font-weight: 800; padding: 1px 7px; border-radius: 6px; color: #fff; margin-right: 8px; min-width: 64px; text-align: center; font-family: ui-monospace, Menlo, Consolas, monospace; }
+details { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 8px 14px; font-size: 14px; }
+details summary { cursor: pointer; color: var(--ink2); font-weight: 600; }
+details label { display: grid; grid-template-columns: 1fr 70px; gap: 8px; align-items: center; margin: 6px 0; }
+details input, details select { font: inherit; background: var(--soft); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; }
+#toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--ink); color: var(--card); padding: 10px 18px; border-radius: 10px; font-weight: 600; opacity: 0; transition: opacity .3s; pointer-events: none; z-index: 10; }
+@media (max-width: 1100px) { main { grid-template-columns: 1fr; } .numbers { grid-template-columns: repeat(2, 1fr); } .maps.two { grid-template-columns: 1fr; } .app { height: auto; } .cw { height: 420px; flex: none; } }
+</style>
+</head>
+<body>
+<div class="app">
+<header>
+  <h1>FloodNet<span>a multi-agent flood rescue · SPADE · lower Kelani basin</span></h1>
+  <button class="btn go" id="startBtn">▶ Start the flood</button>
+  <button class="btn" id="pauseBtn" disabled>❚❚ Pause</button>
+  <span class="clock" id="clock">not started</span>
+  <button class="btn theme" id="themeBtn" title="Switch light / dark mode"></button>
+</header>
+<div class="numbers">
+  <div class="num wait"><b id="nWait">0</b><span>people waiting for rescue</span></div>
+  <div class="num safe"><b id="nSafe">0</b><span>people safe in shelters</span></div>
+  <div class="num"><b id="nUnfound">0</b><span>not found yet</span></div>
+  <div class="num"><b id="nMsgs">0</b><span>messages between agents</span></div>
+</div>
+<main>
+  <div class="left">
+    <div class="steps" id="steps"></div>
+    <div class="explain" id="explain"></div>
+    <details><summary>Settings</summary>
+      <label>Random seed <input type="number" id="seed" value="11"></label>
+      <label>Drones <input type="number" id="drones" value="4" min="2" max="6"></label>
+      <label>Rescue boats <input type="number" id="boats" value="4" min="2" max="6"></label>
+      <label>Rainfall × <input type="number" id="rain" value="1.0" step="0.05" min="0.8" max="1.3"></label>
+      <label>Seconds per 15 min <input type="number" id="speed" value="1.0" step="0.1" min="0.4" max="2"></label>
+      <label>Butterfly nudge <select id="perturb"><option value="drone_late">drone 2 launches 15 min late</option><option value="boat_slow">boat 3 is 2% slower</option><option value="rain">1% more rain</option></select></label>
+      <p style="margin:6px 0 0;color:var(--ink2);font-size:13px">Full lab view with every counter: <a href="/lab">/lab</a></p>
+    </details>
+  </div>
+  <div class="right">
+    <div class="maps" id="maps"></div>
+    <div class="talk"><h3 id="talkTitle">What the agents are saying to each other</h3><div id="talk"></div></div>
+  </div>
+</main>
+</div>
+<div id="toast"></div>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+let C = {};
+const readC = () => C = Object.fromEntries(["bg","card","soft","line","ink","ink2","faint","land","land2","water","river","blue","orange","teal","yellow","pink","green","violet","red","safe","wait"].map(k => [k, css("--" + k)]));
+readC();
+const root = document.documentElement;
+function setTheme(t, save) {
+  root.dataset.theme = t; if (save) localStorage.setItem("floodnet-theme", t);
+  $("themeBtn").textContent = t === "dark" ? "☀" : "☾";
+  $("themeBtn").title = t === "dark" ? "Switch to light mode" : "Switch to dark mode";
+  readC();                                   // the map is redrawn every frame with the new colours
+}
+setTheme(root.dataset.theme, false);
+$("themeBtn").onclick = () => setTheme(root.dataset.theme === "dark" ? "light" : "dark", true);
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", e => {
+  if (!localStorage.getItem("floodnet-theme")) setTheme(e.matches ? "dark" : "light", false);
+});
+const DRONE_COL = () => [C.blue, C.orange, C.teal, C.yellow, C.pink, C.violet];
+const PERF = { "cfp": "blue", "propose": "orange", "accept-proposal": "green", "reject-proposal": "red", "refuse": "pink", "inform": "ink2", "request": "violet", "agree": "teal", "failure": "red" };
+const PERF_WORD = { "cfp": "CFP", "propose": "PROPOSE", "accept-proposal": "ACCEPT", "reject-proposal": "REJECT", "refuse": "REFUSE", "inform": "INFORM", "request": "REQUEST", "agree": "AGREE", "failure": "FAILURE" };
+
+// ================================================================ the seven steps
+const STEPS = [
+ { id: "comm", title: "Communication", sub: "agents only talk by messages",
+   say: "Every decision is made by agents sending each other FIPA-ACL messages: request, propose, accept, inform. No agent reads another agent's memory or calls its code. Each line on the map is a message; the sentences below translate them.",
+   code: "In the code: FIPA-ACL performative, protocol and ontology set on every SPADE message (acl.py, FloodAgent.send_acl in base.py).",
+   flashAll: true },
+ { id: "coord", title: "Coordination", sub: "who rescues whom: Contract Net",
+   say: "A drone spots people and tells the community agent. The community advertises the job to every boat (CFP). Each boat bids its arrival time (PROPOSE). The fastest gets ACCEPT, the rest get REJECT. No boss assigns boats, and no two boats race to the same roof.",
+   code: "In the code: Contract Net initiator in CommunityAgent.tender (community.py), participant in BoatAgent.Bids (boat.py)." },
+ { id: "nego", title: "Negotiation", sub: "shelters bargain for space",
+   say: "After a pickup the boat asks every shelter for beds. Each shelter quotes a price that rises as it fills, so a crowded shelter prices itself out. Flood the school for four hours: it refuses every boat and the others absorb its share. When everyone is full, a boat asks a shelter to relax its limit, and it agrees to squeeze people in.",
+   code: "In the code: price = travel time + 6 × load² (ShelterAgent.cost); two rounds, offers then an over-capacity request up to 115% (BoatAgent.find_shelter).",
+   acts: [["Flood the school shelter (4 h)", { action: "close_shelter", agent: "school" }, "warn"]] },
+ { id: "res", title: "Resilience", sub: "break something, it keeps working",
+   say: "Crash a boat in the middle of a rescue. Nobody tells the others. The community notices the boat no longer answers and gives its jobs to other boats; anyone who was on board is spotted again by the drones and re-tendered. Crash a community: drones report to its neighbour instead. Remove a part and the whole still works: there is no single point of failure.",
+   code: "In the code: unanswered messages raise suspicion (FloodAgent.converse); re-tender watchdog in CommunityAgent.coordinate; drone failover in DroneAgent.report.",
+   acts: [["Crash a busy boat", { action: "crash_busy_boat" }, "warn"], ["Crash Kolonnawa community", { action: "crash", agent: "kolonnawa" }, "warn"], ["Crash the coordination centre", { action: "crash", agent: "coordination" }, "warn"]] },
+ { id: "loose", title: "Loose coupling", sub: "agents join and leave live",
+   say: "Like a meeting that starts with 7 of the 10 people invited. Add a volunteer boat: it registers with the directory, the communities discover it, and it starts winning jobs. Send a drone home: the others spread out to cover its area. Nothing restarts.",
+   code: "In the code: agents only know each other through the Directory (register / deregister / search, DirectoryAgent in platform.py) and cache the answer.",
+   acts: [["+ Volunteer boat", { action: "add_boat", zone: "biyagama" }], ["+ Drone", { action: "add_drone" }], ["A drone leaves", { action: "drone_leaves" }]] },
+ { id: "emerge", title: "Emergence", sub: "patterns nobody programmed",
+   say: "No drone is given an area; each only avoids where the others say they are heading. Yet the map splits into coloured territories. No one allocates shelters, yet their loads even out. No single agent contains these patterns: they exist only in the whole system.",
+   code: "In the code: there is no territory or allocation logic anywhere. Drones: utility minus a penalty near peers' announced targets (DroneAgent.choose); shelters: crowding price.",
+   tint: true },
+ { id: "bfly", title: "Butterfly effect", sub: "a tiny change, a different story",
+   say: "Same flood, run three times at once: a reference, an identical control, and one where drone 2 takes off just 15 minutes late. The control never differs, so every difference comes from the nudge. Red rings mark households rescued by a different boat or taken to a different shelter.",
+   code: "In the code: three worlds on one clock, fixed time slots, seeded randomness, sorted decisions (sim.py); a change in one near-tie bid spreads through later tenders.",
+   acts: [["▶ Run the butterfly experiment", "butterfly", "go"], ["Back to the live flood", "explore"]] },
+];
+let ACTIVE = "comm";
+const DONE = new Set();
+function renderSteps() {
+  $("steps").innerHTML = STEPS.map((s, i) => `<button class="step ${s.id === ACTIVE ? "on" : ""} ${DONE.has(s.id) && s.id !== ACTIVE ? "done" : ""}" data-id="${s.id}"><i>${DONE.has(s.id) && s.id !== ACTIVE ? "✓" : i + 1}</i><span><b>${s.title}</b><small>${s.sub}</small></span></button>`).join("");
+}
+$("steps").addEventListener("click", e => { const b = e.target.closest(".step"); if (!b) return; DONE.add(ACTIVE); ACTIVE = b.dataset.id; renderSteps(); renderExplain(); });
+function renderExplain() {
+  const s = STEPS.find(x => x.id === ACTIVE), i = STEPS.indexOf(s);
+  $("explain").innerHTML = `<h2>${i + 1}. ${s.title}</h2><p>${s.say}</p>` +
+    `<div class="proof"><div class="k">Proof, live</div><div id="proof"><div class="line">Start the flood to see it.</div></div></div>` +
+    (s.acts ? `<div class="acts">${s.acts.map((a, k) => `<button class="btn ${a[2] || ""}" data-k="${k}">${a[0]}</button>`).join("")}</div>` : "") +
+    `<div class="code">${s.code}</div>`;
+  $("explain").querySelectorAll("[data-k]").forEach(b => b.onclick = () => act(s.acts[+b.dataset.k][1]));
+  renderProof();
+}
+async function act(a) {
+  if (a === "butterfly") return start("butterfly");
+  if (a === "explore") return start("explore");
+  if (!LAST || META.mode !== "explore") return toast("Start the live flood first");
+  const r = await (await fetch("/api/control", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(a) })).json();
+  toast((r.ok ? "✓ " : "✗ ") + r.msg);
+}
+
+// ================================================================ run control
+let META = null, STATIC = null, LAST = null, PREV = null, lastTs = 0, PAUSED = false;
+let EVENTS = [], FLASH = [], TALK = [], RECENT = [];
+let STARTING = false;
+async function start(mode) {
+  if (STARTING) return;            // ignore double clicks while the agents are starting
+  STARTING = true; setTimeout(() => STARTING = false, 8000);
+  const body = { mode, seed: +$("seed").value, hours: 24, drones: +$("drones").value, boats: +$("boats").value, rain: +$("rain").value,
+                 tick_seconds: Math.max(mode === "butterfly" ? 0.6 : 0.4, +$("speed").value * (mode === "butterfly" ? 0.7 : 1)), perturb: $("perturb").value };
+  if (mode === "butterfly") { DONE.add(ACTIVE); ACTIVE = "bfly"; renderSteps(); renderExplain(); }
+  $("startBtn").disabled = true; toast(mode === "butterfly" ? "Starting three identical worlds…" : "Starting the agents…");
+  await fetch("/api/start", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+}
+$("startBtn").onclick = () => start("explore");
+$("pauseBtn").onclick = async () => { await fetch(PAUSED ? "/api/resume" : "/api/pause", { method: "POST" }); };
+let toastT; function toast(t) { const el = $("toast"); el.textContent = t; el.style.opacity = 1; clearTimeout(toastT); toastT = setTimeout(() => el.style.opacity = 0, 2800); }
+
+const es = new EventSource("/api/stream");
+es.onmessage = e => {
+  const m = JSON.parse(e.data);
+  if (m.type === "status") {
+    PAUSED = m.state === "paused";
+    $("pauseBtn").textContent = PAUSED ? "▶ Resume" : "❚❚ Pause";
+    if (m.state === "idle") { $("startBtn").disabled = false; }
+  }
+  if (m.type === "meta") onMeta(m);
+  if (m.type === "tick") onTick(m);
+  if (m.type === "end") { $("startBtn").disabled = false; $("startBtn").textContent = "▶ Start again"; $("pauseBtn").disabled = true; toast("The flood is over"); }
+};
+
+function onMeta(m) {
+  META = m; STATIC = m.static; LAST = PREV = null; EVENTS = []; TALK = []; FLASH = []; RECENT = []; STARTING = false;
+  $("startBtn").disabled = false; $("startBtn").textContent = "↻ Restart"; $("pauseBtn").disabled = false;
+  const labels = m.mode === "butterfly" ? ["reference", "perturbed"] : ["explore"];
+  $("maps").className = "maps" + (labels.length > 1 ? " two" : "");
+  $("maps").innerHTML = labels.map(l => `<div class="mapbox"><h3>${l === "explore" ? "The flood, live" : l === "reference" ? "World A · no change" : "World B · " + m.perturb_text}<span id="sub-${l}"></span></h3><div class="cw"><canvas id="map-${l}"></canvas></div><div class="legend">${legend()}</div></div>`).join("");
+  $("talkTitle").textContent = m.mode === "butterfly" ? "What the agents are saying in world B" : "What the agents are saying to each other";
+  document.querySelectorAll(".cw").forEach(el => RO.observe(el));
+  requestAnimationFrame(resize);
+}
+function legend() {
+  return `<span><i style="background:var(--wait)"></i>people waiting (number = how many)</span><span><i style="border:2px dashed var(--faint)"></i>not found yet</span>` +
+         `<span>▭ boat · ● drone · ⌂ shelter</span>` + (ACTIVE === "bfly" ? `<span><i style="border:2.5px solid var(--red)"></i>rescued differently from world A</span>` : "");
+}
+function onTick(m) {
+  PREV = LAST; LAST = m; lastTs = performance.now();
+  const main = m.worlds.explore || m.worlds.perturbed;
+  const mm = main.metrics;
+  $("nWait").textContent = mm.stranded - mm.unseen; $("nSafe").textContent = mm.sheltered; $("nUnfound").textContent = mm.unseen;
+  $("nMsgs").textContent = Object.values(main.perf).reduce((a, b) => a + b, 0).toLocaleString();
+  const minutes = (m.tick + 1) * STATIC.tick_minutes;
+  $("clock").textContent = `Hour ${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")} of 24`;
+  for (const e of main.events) EVENTS.push(e);
+  if (EVENTS.length > 300) EVENTS = EVENTS.slice(-300);
+  // messages: flash on the map, translate below
+  const now = performance.now();
+  for (const [s, r, p, proto] of main.msgs) {
+    if (proto === "search-coordination" && !STEPS.find(x => x.id === ACTIVE).flashAll) continue;
+    if (proto === "fipa-request-df" && ACTIVE !== "loose") continue;
+    FLASH.push({ s, r, p, born: now + Math.random() * 400 });
+  }
+  if (FLASH.length > 160) FLASH = FLASH.slice(-160);
+  // look back a few ticks so the current step's protocol is always on show (newest tick first)
+  RECENT.unshift(main.msgs); RECENT = RECENT.slice(0, 4);
+  TALK = groupTalk(RECENT.flat());
+  renderTalk(); renderProof();
+  for (const l of Object.keys(m.worlds)) { const el = $("sub-" + l); if (el) { const x = m.worlds[l].metrics; el.textContent = `${x.sheltered} safe · ${x.stranded} still out`; } }
+}
+
+// ================================================================ plain-English messages
+const nice = n => !n ? "" : n === "coordination" ? "Coordination centre" : n === "directory" ? "Directory" :
+  n.replace(/^boat_(\d+)$/, "Boat $1").replace(/^drone_(\d+)$/, "Drone $1").replace(/^\w/, c => c.toUpperCase());
+function groupTalk(msgs) {
+  const groups = new Map();
+  for (const m of msgs) {
+    const [s, r, p, proto, c, cv] = m;
+    if (proto === "search-coordination" && ACTIVE !== "comm") continue;
+    if (proto === "fipa-request-df" && ACTIVE !== "loose") continue;
+    const key = [s, p, proto, cv, c.group || ""].join("|");
+    if (!groups.has(key)) groups.set(key, { m, to: [] });
+    if (!groups.get(key).to.includes(r)) groups.get(key).to.push(r);
+  }
+  // show complete exchanges first: conversations that ended in an accept/agree
+  const settled = new Set(msgs.filter(m => m[2] === "accept-proposal" || m[2] === "agree").map(m => m[5]));
+  const pri = ACTIVE === "nego" ? { "shelter-negotiation": 0, "rescue-cnp": 1, "sighting-report": 2, "rescue-status": 3, "fipa-request-df": 4, "search-coordination": 5 }
+            : ACTIVE === "loose" ? { "fipa-request-df": 0, "rescue-cnp": 1, "shelter-negotiation": 2, "sighting-report": 3, "rescue-status": 4, "search-coordination": 5 }
+            : { "rescue-cnp": 0, "shelter-negotiation": 1, "sighting-report": 2, "rescue-status": 3, "fipa-request-df": 4, "search-coordination": 5 };
+  const order = { "cfp": 0, "request": 0, "propose": 1, "refuse": 2, "accept-proposal": 3, "agree": 3, "reject-proposal": 4, "inform": 5, "failure": 5 };
+  const all = [...groups.values()].map((g, i) => ({ ...g, i }));
+  all.sort((a, b) => (pri[a.m[3]] ?? 9) - (pri[b.m[3]] ?? 9) || (settled.has(b.m[5]) - settled.has(a.m[5])) ||
+                     (a.m[5] < b.m[5] ? -1 : a.m[5] > b.m[5] ? 1 : 0) || (order[a.m[2]] ?? 9) - (order[b.m[2]] ?? 9) || a.i - b.i);
+  return all.slice(0, 7).map(g => sentence(g.m, g.to));
+}
+function sentence([s, r, p, proto, c], to) {
+  const who = to.length > 2 ? `all ${to.length} ${to[0].startsWith("boat") ? "boats" : to[0].startsWith("drone") ? "drones" : "shelters"}` : to.map(nice).join(" and ");
+  const ppl = c.people ? `${c.people} people` : "people";
+  const g = c.group ? ` (${c.group})` : "";
+  let say = "";
+  switch (proto + ":" + p) {
+    case "sighting-report:request": say = `I can see ${ppl}${g} stranded`; break;
+    case "sighting-report:agree": say = `noted, I'll find them a boat${g}`; break;
+    case "rescue-cnp:cfp": say = `who can rescue ${ppl}${g}?`; break;
+    case "rescue-cnp:propose": say = `I can be there in ${c.eta * STATIC.tick_minutes} min${g}`; break;
+    case "rescue-cnp:refuse": say = `sorry, I'm fully booked${g}`; break;
+    case "rescue-cnp:accept-proposal": say = `the job is yours${g}`; break;
+    case "rescue-cnp:reject-proposal": say = `thanks, someone faster got it${g}`; break;
+    case "rescue-cnp:inform": say = `confirmed, on my way${g}`; break;
+    case "rescue-cnp:failure": say = `I can't take it after all${g}`; break;
+    case "shelter-negotiation:cfp": say = `can you take ${ppl}?`; break;
+    case "shelter-negotiation:propose": say = `yes, my price is ${(+c.cost).toFixed(1)} (${c.free} beds free)`; break;
+    case "shelter-negotiation:refuse": say = c.reason === "closed" ? `no, we are flooded and closed` : `no, only ${c.free ?? 0} beds left`; break;
+    case "shelter-negotiation:accept-proposal": say = `we're coming to you`; break;
+    case "shelter-negotiation:reject-proposal": say = `thanks, going elsewhere`; break;
+    case "shelter-negotiation:inform": say = `beds reserved`; break;
+    case "shelter-negotiation:request": say = `everyone is full, could you squeeze in ${ppl}?`; break;
+    case "shelter-negotiation:agree": say = `OK, we'll squeeze them in`; break;
+    case "rescue-status:inform": say = c.status === "picked_up" ? `picked up ${ppl}${g}` : c.status === "delivered" ? `delivered ${c.people ? ppl : "them"} safely${g}` : c.status; break;
+    case "search-coordination:inform": say = `I searched here, now heading to ${c.target ? "(" + c.target.join(",") + ")" : "base"}`; break;
+    case "fipa-request-df:request": say = c.action === "register" ? `please register me as a ${c.role}` : c.action === "search" ? `who is available?` : `${c.action} ${c.name || ""}`; break;
+    case "fipa-request-df:agree": say = `done`; break;
+    case "fipa-request-df:inform": say = `here is the current list`; break;
+    default: say = proto;
+  }
+  return { p, text: `<b>${nice(s)}</b> → ${who}: “${say}”` };
+}
+function renderTalk() {
+  $("talk").innerHTML = TALK.map(t => `<div class="m"><span class="chip" style="background:${C[PERF[t.p]] || C.ink2}">${PERF_WORD[t.p] || t.p}</span>${t.text}</div>`).join("") || `<div class="m" style="color:var(--ink2)">Waiting for the first messages…</div>`;
+}
+
+// ================================================================ live proof per step
+const last = type => [...EVENTS].reverse().find(e => e.type === type);
+function renderProof() {
+  const el = $("proof"); if (!el || !LAST) return;
+  const main = LAST.worlds.explore || LAST.worlds.perturbed, c = main.counters, perf = main.perf;
+  const total = Object.values(perf).reduce((a, b) => a + b, 0);
+  let html = "";
+  switch (ACTIVE) {
+    case "comm": html = `<div class="big">${total.toLocaleString()} messages</div><div class="line">${Object.entries(perf).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([k, v]) => `${PERF_WORD[k] || k} ${v}`).join(" · ")}</div>`; break;
+    case "coord": { const e = last("contract"); html = `<div class="big">${c.contracts || 0} rescues contracted</div><div class="line">${e ? "Latest: " + e.text : "Waiting for the first sighting…"}</div>`; break; }
+    case "nego": { const e = last("overflow") || last("shelter_choice"); html = `<div class="big">${c.shelter_refusals || 0} refusals · ${c.overflow_agreed || 0} squeezed in</div><div class="line">${e ? e.text : "Waiting for the first pickup…"}</div>`; break; }
+    case "res": { const e = last("retender") || last("failover") || last("crash"); html = `<div class="big">${c.crashes || 0} crashed · ${c.retenders || 0} jobs re-tendered</div><div class="line">${c.failover ? c.failover + " sightings rerouted to a neighbour. " : ""}${e ? e.text : "Crash something and watch."}</div>`; break; }
+    case "loose": { const vols = main.boats.filter(b => b.volunteer); html = `<div class="big">${c.joined || 0} joined · ${c.left || 0} left</div><div class="line">${vols.length ? vols.map(b => `${nice(b.name)} (volunteer) has rescued ${b.rescued} people`).join("; ") : "Add a boat and watch it start winning jobs."}</div>`; break; }
+    case "emerge": {
+      const counts = {}; let tot = 0; for (const o of main.owner) if (o >= 0) { counts[o] = (counts[o] || 0) + 1; tot++; }
+      const occ = main.shelters.map(s => Math.round(100 * (s.occupied + s.reserved) / s.capacity));
+      const open = main.shelters.map((s, i) => [s, occ[i]]).filter(([s]) => !s.closed && s.alive).map(([, o]) => o);
+      const spread = open.length > 1 ? Math.max(...open) - Math.min(...open) : 0;
+      html = `<div class="line"><b>Drone territories:</b> ${main.drones.filter(d => d.alive).map(d => `${nice(d.name)} ${tot ? Math.round(100 * (counts[d.idx] || 0) / tot) : 0}%`).join(" · ")}</div>` +
+             `<div class="line"><b>Shelters full:</b> ${main.shelters.map((s, i) => `${nice(s.name)} ${occ[i]}%`).join(" · ")}` +
+             (open.some(o => o > 0) ? ` <span style="color:var(--ink2)">(open shelters within ${spread} points of each other)</span>` : "") + `</div>` +
+             `<div class="line" style="color:var(--ink2)">Nobody assigned these numbers.</div>`; break; }
+    case "bfly": {
+      const d = LAST.divergence;
+      html = d ? `<div class="big">${d.groups_changed} of ${main.groups.length} households rescued differently</div>` +
+                 `<div class="line">Control world differences: <b style="color:${d.control_changed ? C.red : C.safe}">${d.control_changed} ${d.control_changed ? "✗" : "✓"}</b>` +
+                 (d.first ? ` · first change at hour ${((d.first[0] + 1) * STATIC.tick_minutes / 60).toFixed(1)} (${d.first[1]})` : " · no change yet") + `</div>` +
+                 `<div class="line">Outcome, world B vs A: ${d.sheltered_gap > 0 ? "+" : ""}${d.sheltered_gap} people sheltered · ${d.risk_gap > 0 ? "+" : ""}${d.risk_gap} person-hours at risk</div>`
+               : `<div class="line">Press “Run the butterfly experiment”.</div>`; break; }
+  }
+  el.innerHTML = html;
+}
+
+// ================================================================ map
+function resize() {
+  const dpr = devicePixelRatio || 1;
+  for (const cv of document.querySelectorAll("canvas")) { const r = cv.getBoundingClientRect(); cv.width = Math.max(10, r.width * dpr); cv.height = Math.max(10, r.height * dpr); cv.getContext("2d").setTransform(dpr, 0, 0, dpr, 0, 0); }
+}
+const RO = new ResizeObserver(() => resize());
+RO.observe(document.body);
+const lerp = (a, b, f) => a + (b - a) * f;
+function mix(a, b, t) { const p = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)); const A = p(a), B = p(b); return `rgb(${A.map((v, i) => Math.round(v + (B[i] - v) * t)).join(",")})`; }
+function geom(cv) { const r = cv.getBoundingClientRect(); const top = 26; const s = Math.min(r.width / STATIC.w, (r.height - top) / STATIC.h); return { s, ox: (r.width - s * STATIC.w) / 2, oy: top + (r.height - top - s * STATIC.h) / 2, W: r.width, H: r.height }; }
+function pill(ctx, x, y, text, fill, ink, bold) {
+  ctx.font = `${bold ? 700 : 600} 12px system-ui`; const w = ctx.measureText(text).width + 12;
+  ctx.fillStyle = fill; ctx.beginPath(); ctx.roundRect(x - w / 2, y - 10, w, 20, 6); ctx.fill();
+  ctx.fillStyle = ink; ctx.fillText(text, x - w / 2 + 6, y + 4); return w;
+}
+function draw(label, frac) {
+  const cv = $("map-" + label); if (!cv || !LAST || !LAST.worlds[label]) return;
+  const s = LAST.worlds[label], p = PREV && PREV.worlds[label];
+  const ctx = cv.getContext("2d"), g = geom(cv), S = g.s, W = STATIC.w, H = STATIC.h;
+  const X = x => g.ox + x * S, Y = y => g.oy + y * S;
+  ctx.clearRect(0, 0, g.W, g.H);
+  const tint = STEPS.find(x => x.id === ACTIVE).tint;
+  const DC = DRONE_COL();
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = y * W + x, e = STATIC.elev[i];
+    ctx.fillStyle = e < 0.05 ? C.river : mix(C.land2, C.land, Math.min(1, e / 3.5)); ctx.fillRect(X(x), Y(y), S + .6, S + .6);
+    if (s.mask[i] === "1") { ctx.fillStyle = `rgba(${C.water},${0.3 + 0.45 * Math.min(1, (s.level - e) / 2)})`; ctx.fillRect(X(x), Y(y), S + .6, S + .6); }
+    if (tint && s.owner[i] >= 0) { ctx.globalAlpha = .45; ctx.fillStyle = DC[s.owner[i] % DC.length]; ctx.fillRect(X(x), Y(y), S + .6, S + .6); ctx.globalAlpha = 1; }
+  }
+  // community zones (labels on top strip)
+  ctx.strokeStyle = C.ink2; ctx.setLineDash([5, 5]); ctx.lineWidth = 1;
+  const comm = Object.fromEntries(s.communities.map(c => [c.name, c]));
+  for (const [name, x0, x1] of STATIC.zones) {
+    if (x0 > 0) { ctx.beginPath(); ctx.moveTo(X(x0), g.oy - 22); ctx.lineTo(X(x0), Y(H)); ctx.stroke(); }
+    const alive = comm[name] ? comm[name].alive : true;
+    pill(ctx, X((x0 + x1) / 2), g.oy - 12, `${nice(name)} community${alive ? "" : " ✗"}`, alive ? C.soft : C.red, alive ? C.ink : "#fff", true);
+  }
+  ctx.setLineDash([]);
+  // shelters
+  for (const sh of s.shelters) {
+    const full = sh.occupied + sh.reserved, closed = sh.closed || !sh.alive;
+    pill(ctx, X(sh.x + .5), Y(sh.y + .5), `⌂ ${nice(sh.name)} ${full}/${sh.capacity}${closed ? " closed" : ""}`, closed ? C.red : full > sh.capacity ? C.orange : C.safe, "#fff", true);
+  }
+  // people
+  const changed = new Set(LAST.divergence && label !== "explore" ? LAST.divergence.changed : []);
+  const pos = {};
+  for (const [gid, gx, gy, people, inj, st] of s.groups) {
+    const cx = X(gx + .5), cy = Y(gy + .5);
+    pos[gid] = [cx, cy];
+    if (changed.has(gid)) { ctx.strokeStyle = C.red; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(cx, cy, S * .62, 0, 7); ctx.stroke(); }
+    if (st === "stranded") { ctx.strokeStyle = C.faint; ctx.setLineDash([3, 3]); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(cx, cy, S * .38, 0, 7); ctx.stroke(); ctx.setLineDash([]); continue; }
+    if (st !== "found" && st !== "assigned") continue;
+    ctx.fillStyle = C.wait; ctx.beginPath(); ctx.arc(cx, cy, S * .42, 0, 7); ctx.fill();
+    ctx.fillStyle = "#fff"; ctx.font = `800 ${Math.max(10, S * .45)}px system-ui`; const t = String(people); ctx.fillText(t, cx - ctx.measureText(t).width / 2, cy + S * .16);
+  }
+  // drones
+  const agentPos = {};
+  for (const d of s.drones) {
+    const pd = p && p.drones.find(q => q.name === d.name);
+    const x = pd ? lerp(pd.x, d.x, frac) : d.x, y = pd ? lerp(pd.y, d.y, frac) : d.y;
+    const cx = X(x + .5), cy = Y(y + .5), col = d.alive ? DC[d.idx % DC.length] : C.faint;
+    agentPos[d.name] = [cx, cy];
+    if (d.alive && d.mode === "searching") { ctx.fillStyle = col; ctx.globalAlpha = .16; ctx.fillRect(X(x - 1), Y(y - 1), S * 3, S * 3); ctx.globalAlpha = 1; }
+    ctx.fillStyle = col; ctx.strokeStyle = C.card; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(cx, cy, S * .36, 0, 7); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#fff"; ctx.font = `800 ${Math.max(9, S * .36)}px system-ui`; const t = d.name.split("_")[1]; ctx.fillText(t, cx - ctx.measureText(t).width / 2, cy + S * .13);
+    if (!d.alive) cross(ctx, cx, cy, S * .4);
+  }
+  // boats
+  for (const b of s.boats) {
+    const pb = p && p.boats.find(q => q.name === b.name);
+    const x = pb ? lerp(pb.x, b.x, frac) : b.x, y = pb ? lerp(pb.y, b.y, frac) : b.y;
+    const cx = X(x + .5), cy = Y(y + .5); agentPos[b.name] = [cx, cy];
+    if (b.alive && b.target) { ctx.strokeStyle = C.ink; ctx.globalAlpha = .45; ctx.setLineDash([4, 4]); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(X(b.target[0] + .5), Y(b.target[1] + .5)); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1; }
+    pill(ctx, cx, cy, `${nice(b.name)}${b.volunteer ? " (vol.)" : ""}${b.onboard ? " +" + b.onboard : ""}`, b.alive ? C.ink : C.faint, C.card, true);
+    if (!b.alive) cross(ctx, cx, cy, 10);
+  }
+  for (const sh of s.shelters) agentPos[sh.name] = [X(sh.x + .5), Y(sh.y + .5)];
+  for (const [name, x0, x1] of STATIC.zones) agentPos[name] = [X((x0 + x1) / 2), g.oy - 12];
+  agentPos.directory = [X(1.5), g.oy - 12]; agentPos.coordination = [X(W - 1.5), g.oy - 12];
+  // message flashes (only on the main world)
+  if (label === "explore" || label === "perturbed") {
+    const now = performance.now();
+    FLASH = FLASH.filter(f => now - f.born < 900);
+    for (const f of FLASH) {
+      const a = agentPos[f.s], b = agentPos[f.r]; if (!a || !b || now < f.born) continue;
+      const t = (now - f.born) / 900;
+      ctx.strokeStyle = C[PERF[f.p]] || C.ink2; ctx.globalAlpha = .55 * (1 - t); ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+      ctx.globalAlpha = 1; ctx.fillStyle = C[PERF[f.p]] || C.ink2;
+      ctx.beginPath(); ctx.arc(lerp(a[0], b[0], t), lerp(a[1], b[1], t), 4, 0, 7); ctx.fill();
+    }
+  }
+}
+function cross(ctx, x, y, r) { ctx.strokeStyle = C.red; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x - r, y - r); ctx.lineTo(x + r, y + r); ctx.moveTo(x + r, y - r); ctx.lineTo(x - r, y + r); ctx.stroke(); }
+function frame() {
+  if (LAST && META) {
+    const f = PAUSED ? 1 : Math.min(1, (performance.now() - lastTs) / (META.params.tick_seconds * 900));
+    for (const l of Object.keys(LAST.worlds)) draw(l, f);
+  }
+  requestAnimationFrame(frame);
+}
+renderSteps(); renderExplain(); renderTalk();
+$("maps").innerHTML = `<div class="mapbox"><h3>The flood<span>lower Kelani basin (schematic)</span></h3><div class="cw"><div class="overlay"><div><h2>Ready</h2><p>Press <b>Start the flood</b>. Water rises over 24 hours; drones search, communities call for boats, boats take people to shelters, and all of it happens by agents messaging each other.</p><p style="color:var(--ink2)">Then go through steps 1 to 7 on the left.</p></div></div></div></div>`;
+requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
