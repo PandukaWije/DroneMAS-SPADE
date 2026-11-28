@@ -74,7 +74,7 @@ Every run writes `runs/runNNN_<mode>/trace_<world>.jsonl` (every message and dec
 | Nudge | Households rescued differently | Control world | Final outcome |
 |---|---|---|---|
 | 1% more rain | 31 of 38 | 0 | everyone rescued; +53 person-hours at risk |
-| drone_2 launches 15 min late | 33 of 38 | 0 | everyone rescued; −326 person-hours at risk (the late world happened to do better) |
+| drone_2 launches 20 min late | 33 of 38 | 0 | everyone rescued in both; the late world was up to 21 people *ahead* (hour 8.75) and had 126 fewer person-hours at risk |
 | boat_3 2% slower | 27 of 38 | 0 | everyone rescued; +8 person-hours at risk |
 | one household one cell east | 0 | 0 | absorbed |
 

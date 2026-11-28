@@ -63,8 +63,10 @@ DRONE_RIGHT_OF_WAY = True        # drones decide in number order each tick (Fals
 PASSWORD = "floodnet"
 DOMAIN = "localhost"
 
+DRONE_LATE_MINUTES = 20           # the "drone_late" nudge
+
 PERTURBATIONS = {
-    "drone_late": "drone_2 launches 15 minutes late",
+    "drone_late": f"drone_2 launches {DRONE_LATE_MINUTES} minutes late",
     "boat_slow": "boat_3 is 2% slower",
     "rain": "1% more rain",
     "group_shift": "one household (G07) is one cell further east",

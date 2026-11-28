@@ -46,13 +46,15 @@ Then press **Start the flood**. Water rises over 24 simulated hours (about 1.5 m
   it exists only in the whole system."
 
 ## 7. Butterfly effect (about 1 minute of run time)
-- Press **Run the butterfly experiment**. Two maps appear: World A (no change) and World B (drone 2 launches 15 minutes late).
+- Press **Run the butterfly experiment**. Two maps appear: World A (no change) and World B (drone 2 launches 20 minutes late).
 - Say while it runs: "There is also a hidden third world identical to A. Its difference count must stay 0."
-- At the end point to: "33 of 38 households rescued differently", "Control world differences: 0 ✓"
-  and the outcome line (the same number of people sheltered; person-hours at risk differ, and can go
-  either way: with the defaults the late-drone world happens to do better).
-- The punchline: "A 15-minute change in one drone changed who rescued most households, yet everyone is
-  still saved. Sensitive in detail, robust in outcome."
+- Point at the rescue chart in the proof box: two curves of people safe over time. They are identical until
+  about hour 5, then split. With the defaults world B pulls ahead: up to 21 more people safe at hour 8.75.
+- At the end point to: "Final: world A rescued 216 of 216, world B 216 of 216", "33 of 38 households rescued
+  differently", the person-hours at risk (B about 126 fewer) and "control world: 0 ✓".
+- The punchline: "A 20-minute delay of one drone changed who rescued 33 of 38 households and how fast people
+  reached safety, yet in both worlds everyone is saved. You cannot even predict the direction: here the late
+  world did better. Sensitive in detail, robust in outcome."
 
 ## Questions the panel is likely to ask
 
@@ -65,6 +67,7 @@ Then press **Start the flood**. Water rises over 24 simulated hours (about 1.5 m
 | What type of agent is each? | Drones and boats utility-based; communities light BDI; shelters utility-based; coordination centre model-based reflex; directory reactive. |
 | Task environment? | Partially observable, stochastic, sequential, dynamic, discrete time steps, multi-agent. |
 | Where is the butterfly effect coming from? | Winner-takes-all choices (one boat wins each job) and path dependence (where a boat ends up decides its next bids). A small change flips one near-tie bid, and the change spreads through the next tenders. |
+| Why did the late drone make things better, not worse? | Nobody planned it, which is the point. Starting 20 minutes late, drone 2 takes a different first path, finds a different cluster of households first, so the communities tender different jobs and the boats end up in different places. In this flood that order happens to suit the boats better. It is not guaranteed: in an earlier version of the model a similar delay made things slightly worse (+33 person-hours at risk). The size and direction of the effect are not predictable from the nudge. |
 | Why is the control world needed? | To prove the difference is caused by the nudge, not by random timing. Runs are reproducible: fixed time slots, sorted decisions, seeded randomness. |
 | How does a community know a boat crashed? Nobody tells it. | It notices: the boat stops answering calls for proposals, or misses its promised pickup time, or a drone reports people in the water that the boat said it had picked up. Each is local evidence; the community then re-tenders the job. |
 | Is it a mobile agent system? | No. Agents are bound to their place; they exchange messages, they do not migrate code. |

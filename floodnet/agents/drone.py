@@ -38,8 +38,12 @@ class DroneAgent(FloodAgent):
     ROLE = "drone"
     INTERESTS = ("drone", "community")
 
-    def __init__(self, short, idx, ctx, start_tick=0):
+    def __init__(self, short, idx, ctx, launch_delay_min=0):
         super().__init__(short, ctx, C.DRONE_BASE)
+        # A launch delay in minutes: sit out the whole ticks it covers, then fly only the
+        # remaining part of the first tick (20 min late = skip tick 0, fly 10 of 15 min in tick 1).
+        start_tick, late_in_tick = divmod(launch_delay_min, C.TICK_MINUTES)
+        self.first_leg = 1 - late_in_tick / C.TICK_MINUTES
         self.idx = idx
         self.pos = list(C.DRONE_BASE)
         self.battery = C.DRONE_BATTERY
@@ -102,12 +106,12 @@ class DroneAgent(FloodAgent):
                     best, best_key = [x, y], key
         return best
 
-    def step_towards(self, target):
+    def step_towards(self, target, reach=C.DRONE_SPEED):
         d = dist(self.pos, target)
-        if d <= C.DRONE_SPEED:
+        if d <= reach:
             self.pos = list(target)
         else:
-            k = C.DRONE_SPEED / d
+            k = reach / d
             self.pos = [int(round(self.pos[0] + (target[0] - self.pos[0]) * k)),
                         int(round(self.pos[1] + (target[1] - self.pos[1]) * k))]
 
@@ -153,8 +157,9 @@ class DroneAgent(FloodAgent):
             self.target = self.choose(t) or list(base)
             self.mode = "searching"
 
-        # 3. fly and scan
-        self.step_towards(self.target)
+        # 3. fly and scan (a late launch only has part of its first tick to fly)
+        self.step_towards(self.target, C.DRONE_SPEED * self.first_leg)
+        self.first_leg = 1.0
         self.battery -= 1
         if self.mode == "returning" and self.pos == list(base):
             self.charging = C.DRONE_RECHARGE
